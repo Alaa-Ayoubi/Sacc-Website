@@ -196,15 +196,52 @@ $env:DB_USE_DIRECT="True"; .venv\Scripts\python manage.py migrate
 
 ### الاستعادة
 
-نزّلي النسخة من صفحة المهمة في تبويب Actions (Artifacts)، ثم:
+تحتاجين برنامج `gpg` (من Gpg4win، أو الموجود مع Git Bash)، و`pg_restore`
+بالإصدار 18 أو أحدث: الإصدارات الأقدم لا تقرأ نسخة صنعها `pg_dump` 18. إن لم
+يكن عندك، استخدمي `pg_restore` من حاوية Docker المحلية كما في التجربة أدناه.
 
-```bash
-gpg --decrypt sacc-YYYY-MM-DDTHHMMZ.dump.gpg > sacc.dump
-pg_restore --no-owner --no-privileges --clean --if-exists -d "رابط-القاعدة-المباشر" sacc.dump
+1. من تبويب Actions افتحي «Database backup» ثم التشغيل الذي تريدينه، ونزّلي
+   الملف من قسم Artifacts، وفكّي ضغط ملف zip لتجدي داخله ملف `.dump.gpg`.
+2. فكّي التشفير، وسيطلب gpg كلمة السر `BACKUP_PASSPHRASE`:
+
+   ```powershell
+   gpg --output sacc.dump --decrypt sacc-YYYY-MM-DDTHHMMZ.dump.gpg
+   ```
+
+   استخدمي `--output` لا `>`: في PowerShell 5 يغيّر `>` ترميز ما يكتبه
+   فيتلف ملف النسخة.
+3. اكتبيها في القاعدة:
+
+   ```powershell
+   pg_restore --no-owner --no-privileges --clean --if-exists -d "رابط-القاعدة-المباشر" sacc.dump
+   ```
+
+جرّبي الاستعادة أولاً على فرع Neon جديد أو على قاعدة مؤقتة، لا على القاعدة
+المنشورة. احذفي `sacc.dump` بعد الانتهاء: المستودع يتجاهل ملفات `.dump`، لكنها
+بيانات خاصة.
+
+### تجربة الاستعادة على قاعدة مؤقتة
+
+للتأكد أن نسخة ما سليمة دون لمس Neon ولا قاعدتك المحلية `sacc`، استعيديها في
+قاعدة مؤقتة داخل PostgreSQL 18 المحلي. من داخل مجلد `backend`، بعد الخطوة 2:
+
+```powershell
+docker compose up -d
+docker compose cp sacc.dump db:/tmp/sacc.dump
+docker compose exec db createdb -U sacc sacc_restore_test
+docker compose exec db pg_restore -U sacc --no-owner --no-privileges --exit-on-error -d sacc_restore_test /tmp/sacc.dump
+docker compose exec db psql -U sacc -d sacc_restore_test -c "\dt"
+docker compose exec db psql -U sacc -d sacc_restore_test -c "select count(*) from auth_user;"
 ```
 
-جرّبي الاستعادة أولاً على فرع Neon جديد، لا على القاعدة المنشورة. احذفي
-`sacc.dump` بعد الانتهاء: المستودع يتجاهل ملفات `.dump`، لكنها بيانات خاصة.
+النسخة سليمة إذا انتهى `pg_restore` دون خطأ، وظهرت جداول الموقع، وكان عدد
+المستخدمين 1 على الأقل (حساب المدير). ثم احذفي القاعدة المؤقتة والملفات:
+
+```powershell
+docker compose exec db dropdb -U sacc sacc_restore_test
+docker compose exec db rm /tmp/sacc.dump
+Remove-Item sacc.dump
+```
 
 ---
 
