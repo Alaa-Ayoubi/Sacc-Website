@@ -55,7 +55,7 @@ Or start the bundled throwaway instance:
 docker compose up -d db
 ```
 
-It listens on port 5433 with the throwaway credentials in `docker-compose.yml`;
+It listens on port 5433 of this computer only (127.0.0.1) with the throwaway credentials in `docker-compose.yml`;
 point `DATABASE_URL` at it accordingly.
 
 ### Migrate, seed, run
