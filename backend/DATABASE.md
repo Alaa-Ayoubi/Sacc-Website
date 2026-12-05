@@ -26,7 +26,8 @@ cd backend
 docker compose up -d
 ```
 
-يشغّل هذا PostgreSQL 18 على المنفذ `5433`، وهو إصدار مشروع Neon نفسه. البيانات محفوظة في مجلد Docker
+يشغّل هذا PostgreSQL 18 على المنفذ `5433`، وهو إصدار مشروع Neon نفسه. يقبل الاتصال من
+جهازك وحده، لا من الأجهزة الأخرى على الشبكة. البيانات محفوظة في مجلد Docker
 اسمه `sacc_pgdata`، فلا تضيع عند إطفاء الجهاز. لإيقافه: `docker compose stop`.
 
 ### 2. ملف الإعدادات
@@ -226,21 +227,30 @@ $env:DB_USE_DIRECT="True"; .venv\Scripts\python manage.py migrate
 قاعدة مؤقتة داخل PostgreSQL 18 المحلي. من داخل مجلد `backend`، بعد الخطوة 2:
 
 ```powershell
-docker compose up -d
+docker compose up -d --wait
 docker compose cp sacc.dump db:/tmp/sacc.dump
+docker compose exec db dropdb -U sacc --if-exists sacc_restore_test
 docker compose exec db createdb -U sacc sacc_restore_test
 docker compose exec db pg_restore -U sacc --no-owner --no-privileges --exit-on-error -d sacc_restore_test /tmp/sacc.dump
 docker compose exec db psql -U sacc -d sacc_restore_test -c "\dt"
 docker compose exec db psql -U sacc -d sacc_restore_test -c "select count(*) from auth_user;"
 ```
 
+- `--wait` ينتظر حتى يصبح PostgreSQL جاهزاً، فلا يفشل `createdb` بعده.
+- `dropdb --if-exists` يحذف قاعدة مؤقتة بقيت من محاولة سابقة، فتعمل إعادة
+  المحاولة.
+
 النسخة سليمة إذا انتهى `pg_restore` دون خطأ، وظهرت جداول الموقع، وكان عدد
-المستخدمين 1 على الأقل (حساب المدير). ثم احذفي القاعدة المؤقتة والملفات:
+المستخدمين 1 على الأقل (حساب المدير).
+
+**بعد التجربة، نجحت أو فشلت أو توقفتِ في منتصفها**، احذفي القاعدة المؤقتة ونسختَي
+`sacc.dump` غير المشفّرتين، في الحاوية وعلى جهازك. هذه الأوامر لا تفشل إن كان
+شيء منها محذوفاً من قبل:
 
 ```powershell
-docker compose exec db dropdb -U sacc sacc_restore_test
-docker compose exec db rm /tmp/sacc.dump
-Remove-Item sacc.dump
+docker compose exec db dropdb -U sacc --if-exists sacc_restore_test
+docker compose exec db rm -f /tmp/sacc.dump
+Remove-Item sacc.dump -ErrorAction SilentlyContinue
 ```
 
 ---

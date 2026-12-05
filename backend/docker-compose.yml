@@ -9,7 +9,8 @@ services:
       POSTGRES_USER: sacc
       POSTGRES_PASSWORD: sacc
     ports:
-      - "5433:5432"
+      # Only this computer can connect, not other devices on the network.
+      - "127.0.0.1:5433:5432"
     volumes:
       - sacc_pgdata:/var/lib/postgresql
     healthcheck:
